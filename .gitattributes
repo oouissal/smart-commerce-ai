@@ -1,0 +1,19 @@
+# Normalize line endings in the repository; keep shell scripts LF for Docker/Linux.
+* text=auto
+*.sh text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.pdf binary
+*.faiss binary
+*.npy binary
+*.npz binary
+*.pt binary
+*.pth binary
+*.joblib binary
