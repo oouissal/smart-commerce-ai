@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smart-commerce-ai-backend"
+version = "0.1.0"
+description = "Smart Commerce AI backend: search, recommendations and price prediction APIs"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "sqlalchemy>=2.0",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "python-multipart>=0.0.20",
+    "numpy>=2.2",
+    "pandas>=2.2",
+    "scikit-learn>=1.6",
+    "pillow>=11.1",
+    "joblib>=1.4",
+]
+
+[tool.setuptools]
+packages = { find = { include = ["app*"] } }
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+exclude = [".venv", "tests/fixtures"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*" = ["E402"]
+# FastAPI injects dependencies through function-call defaults by design.
+"app/api/*" = ["B008"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["app"]
+strict = false
+warn_unused_ignores = true
+ignore_missing_imports = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["app.ml.*"]
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# importlib mode: test modules are imported by path, so identical basenames
+# (e.g. tests/unit/test_security.py vs tests/security/test_security.py) do
+# not collide and no __init__.py files are required.
+addopts = "-ra --strict-markers --import-mode=importlib"
+markers = [
+    "slow: tests that take more than a second",
+    "benchmark: performance measurements",
+]
+filterwarnings = [
+    "error::DeprecationWarning:app.*",
+    "ignore::DeprecationWarning:starlette.*",
+    "ignore::DeprecationWarning:anyio.*",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+omit = ["app/ml/synthetic.py", "scripts/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

@@ -1,0 +1,23 @@
+{
+  "report": "price-model-eval-v1",
+  "generated_at": "2026-12-28T20:31:31.263934+00:00",
+  "model_artifact": "price_model.joblib",
+  "test_set": {
+    "dataset": "synthetic (app.ml.price_model.generate_training_frame)",
+    "n_samples": 2000,
+    "seed": 42,
+    "split": "train_test_split(test_size=0.2, random_state=42)",
+    "n_test": 400,
+    "leakage": "test rows excluded from fitting; preprocessing (one-hot, scaling) fitted on the train split only"
+  },
+  "metrics": {
+    "mae": 15.6302,
+    "rmse": 26.4106,
+    "r2": 0.975
+  },
+  "prediction_stats": {
+    "min": 1.6645,
+    "max": 780.0896,
+    "mean": 152.2068
+  }
+}

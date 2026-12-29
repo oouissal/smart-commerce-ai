@@ -1,0 +1,29 @@
+{
+  "report": "recommender-eval-v1",
+  "generated_at": "2026-12-28T20:33:09.946609+00:00",
+  "test_set": {
+    "users": 200,
+    "items": 100,
+    "interactions_per_user": 6,
+    "seed": 11,
+    "structure": "latent category preferences: item category = item_id % 8, user preference = user_id % 8, 75% of interactions drawn from the preferred category",
+    "split": "leave-one-out (last item per user held out)",
+    "leakage": "held-out item removed from training interactions before the recommender is constructed",
+    "evaluated_users": 200,
+    "training_triples": 1000
+  },
+  "k_values": [
+    5,
+    10
+  ],
+  "metrics": {
+    "p@5": 0.084,
+    "p@10": 0.068,
+    "r@5": 0.42,
+    "r@10": 0.68,
+    "ndcg@5": 0.2484,
+    "ndcg@10": 0.3347
+  },
+  "coverage": 1.0,
+  "intra_list_diversity": 0.4622
+}
