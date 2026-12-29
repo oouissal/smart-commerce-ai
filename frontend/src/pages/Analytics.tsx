@@ -1,35 +1,14 @@
 /** Analytics: full category breakdown and price distribution. */
 
-import { useEffect, useState } from "react";
-import { ApiError, api } from "../api/client";
 import { CategoryBreakdown } from "../components/CategoryBreakdown";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { StatCard } from "../components/StatCard";
-import type { AnalyticsSummary } from "../types";
+import { useAnalyticsSummary } from "../hooks/useAnalyticsSummary";
+import { formatMoney } from "../lib/format";
 
 export function Analytics() {
-  const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .analytics(10)
-      .then((data) => {
-        if (!cancelled) setSummary(data);
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled && caught instanceof ApiError) setError(caught);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { summary, error, loading } = useAnalyticsSummary(10);
 
   if (loading) return <LoadingSpinner label="Loading analytics…" />;
   if (error) return <ErrorBanner error={error} />;
@@ -46,7 +25,7 @@ export function Analytics() {
       <div className="stat-grid">
         <StatCard label="Products" value={summary.total_products} />
         <StatCard label="Categories" value={summary.category_breakdown.length} />
-        <StatCard label="Price spread" value={`$${spread.toFixed(2)}`} />
+        <StatCard label="Price spread" value={formatMoney(spread)} />
         <StatCard label="Interactions" value={summary.total_interactions} />
       </div>
 
@@ -58,15 +37,15 @@ export function Analytics() {
         <tbody>
           <tr>
             <th scope="row">Minimum</th>
-            <td>${summary.min_price.toFixed(2)}</td>
+            <td>{formatMoney(summary.min_price)}</td>
           </tr>
           <tr>
             <th scope="row">Average</th>
-            <td>${summary.average_price.toFixed(2)}</td>
+            <td>{formatMoney(summary.average_price)}</td>
           </tr>
           <tr>
             <th scope="row">Maximum</th>
-            <td>${summary.max_price.toFixed(2)}</td>
+            <td>{formatMoney(summary.max_price)}</td>
           </tr>
         </tbody>
       </table>

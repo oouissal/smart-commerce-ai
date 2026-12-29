@@ -1,5 +1,6 @@
 /** Horizontal bar chart of products per category. */
 
+import { formatMoney } from "../lib/format";
 import type { CategoryBreakdownRow } from "../types";
 
 interface CategoryBreakdownProps {
@@ -25,7 +26,7 @@ export function CategoryBreakdown({ rows }: CategoryBreakdownProps) {
             />
           </span>
           <span className="breakdown-count">
-            {row.count} · ${row.average_price.toFixed(2)}
+            {row.count} · {formatMoney(row.average_price)}
           </span>
         </li>
       ))}

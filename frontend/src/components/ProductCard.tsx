@@ -1,18 +1,12 @@
 /** Product summary card used in listings, search and recommendation grids. */
 
 import { Link } from "react-router-dom";
+import { formatMoney } from "../lib/format";
 import type { Product } from "../types";
 
 interface ProductCardProps {
   product: Product;
   score?: number;
-}
-
-function formatPrice(price: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(price);
 }
 
 export function ProductCard({ product, score }: ProductCardProps) {
@@ -25,7 +19,7 @@ export function ProductCard({ product, score }: ProductCardProps) {
         <span className="category-tag">{product.category}</span>
         <span className="brand">{product.brand}</span>
       </p>
-      <p className="product-price">{formatPrice(product.price)}</p>
+      <p className="product-price">{formatMoney(product.price)}</p>
       <p className="product-rating" aria-label={`Rated ${product.rating} out of 5`}>
         ★ {product.rating.toFixed(1)}{" "}
         <span className="reviews">({product.num_reviews} reviews)</span>

@@ -1,45 +1,15 @@
 /** Dashboard: KPI overview + top products. */
 
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, api } from "../api/client";
 import { CategoryBreakdown } from "../components/CategoryBreakdown";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { StatCard } from "../components/StatCard";
-import type { AnalyticsSummary } from "../types";
-
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
+import { useAnalyticsSummary } from "../hooks/useAnalyticsSummary";
+import { formatMoney } from "../lib/format";
 
 export function Dashboard() {
-  const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    api
-      .analytics(5)
-      .then((data) => {
-        if (!cancelled) setSummary(data);
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled && caught instanceof ApiError) setError(caught);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { summary, error, loading } = useAnalyticsSummary(5);
 
   if (loading) return <LoadingSpinner label="Loading dashboard…" />;
   if (error) return <ErrorBanner error={error} />;
@@ -60,8 +30,8 @@ export function Dashboard() {
         <StatCard label="Interactions" value={summary.total_interactions} />
         <StatCard
           label="Avg price"
-          value={formatMoney(summary.average_price)}
-          hint={`min ${formatMoney(summary.min_price)} · max ${formatMoney(summary.max_price)}`}
+          value={formatMoney(summary.average_price, 0)}
+          hint={`min ${formatMoney(summary.min_price, 0)} · max ${formatMoney(summary.max_price, 0)}`}
         />
       </div>
 

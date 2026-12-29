@@ -6,11 +6,8 @@ import { ApiError, api } from "../api/client";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { ScoredResults } from "../components/ScoredResults";
+import { formatMoney } from "../lib/format";
 import type { Product, RecommendationResponse } from "../types";
-
-function formatPrice(price: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(price);
-}
 
 export function ProductDetail() {
   const { productId } = useParams();
@@ -76,7 +73,7 @@ export function ProductDetail() {
         </div>
         <div>
           <dt>Price</dt>
-          <dd data-testid="product-price">{formatPrice(product.price)}</dd>
+          <dd data-testid="product-price">{formatMoney(product.price)}</dd>
         </div>
         <div>
           <dt>Rating</dt>
