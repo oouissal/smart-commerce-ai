@@ -1,11 +1,13 @@
-fastapi==0.115.6
+fastapi==0.170.2
+starlette==1.11.2
 uvicorn[standard]==0.34.0
 sqlalchemy==2.0.36
 pydantic==2.10.4
 pydantic-settings==2.7.1
-python-multipart==0.0.20
+python-multipart==0.0.31
 numpy==2.2.1
 pandas==2.2.3
 scikit-learn==1.6.0
-pillow==11.1.0
+pillow==13.0.0
 joblib==1.4.2
+alembic==1.14.0

@@ -7,7 +7,7 @@ on:
 
 jobs:
   backend:
-    name: Backend — lint, types, tests, coverage ≥80%
+    name: Backend - lint, types, tests, coverage 80%+
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -33,6 +33,18 @@ jobs:
       - name: Mypy
         run: mypy app
 
+      - name: Alembic migrations (fresh database, no model drift)
+        env:
+          SCA_DATABASE_URL: sqlite:///./alembic_ci.db
+        run: |
+          alembic upgrade head
+          alembic check
+
+      - name: Dependency audit (pip-audit)
+        # CVE-2026-137940 affects pillow 13.0.0 with no upstream fix yet;
+        # re-check when a patched release exists.
+        run: pip-audit --ignore-vuln CVE-2026-137940
+
       - name: Pytest with branch coverage (fails under 80%)
         run: >
           pytest --cov=app --cov-branch --cov-report=term-missing
@@ -42,7 +54,7 @@ jobs:
         run: pytest ../tests/performance --benchmark-only -q
 
   frontend:
-    name: Frontend — lint, types, tests, coverage ≥80%, build
+    name: Frontend - lint, types, tests, coverage 80%+, build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -75,7 +87,7 @@ jobs:
         run: npm run build
 
   e2e:
-    name: E2E — Playwright against the real API
+    name: E2E - Playwright against the real API
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -46,6 +46,26 @@ const gates = [
     args: ["-m", "mypy", "app"],
   },
   {
+    name: "backend: alembic upgrade (fresh db)",
+    cwd: path.join(repoRoot, "backend"),
+    cmd: python,
+    args: ["-m", "alembic", "upgrade", "head"],
+    env: { SCA_DATABASE_URL: "sqlite:///./alembic_gate.db" },
+  },
+  {
+    name: "backend: alembic drift check",
+    cwd: path.join(repoRoot, "backend"),
+    cmd: python,
+    args: ["-m", "alembic", "check"],
+    env: { SCA_DATABASE_URL: "sqlite:///./alembic_gate.db" },
+  },
+  {
+    name: "backend: pip-audit",
+    cwd: path.join(repoRoot, "backend"),
+    cmd: python,
+    args: ["-m", "pip_audit", "--progress-spinner", "off", "--ignore-vuln", "CVE-2026-137940"],
+  },
+  {
     name: "backend: pytest (coverage ≥80%)",
     cwd: path.join(repoRoot, "backend"),
     cmd: python,
@@ -105,6 +125,7 @@ for (const gate of gates) {
   const started = Date.now();
   const result = spawnSync(gate.cmd, gate.args, {
     cwd: gate.cwd,
+    env: { ...process.env, ...gate.env },
     stdio: "inherit",
     shell: isWindows,
   });
