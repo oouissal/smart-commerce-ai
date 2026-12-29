@@ -3,6 +3,8 @@
 from datetime import UTC, datetime
 
 from sqlalchemy import (
+    JSON,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -83,3 +85,58 @@ class Interaction(Base):
 
     user: Mapped[User] = relationship(back_populates="interactions")
     product: Mapped[Product] = relationship(back_populates="interactions")
+
+
+class PipelineRun(Base):
+    """One persisted execution of the ETL pipeline (monitoring history)."""
+
+    __tablename__ = "pipeline_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(512), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    success: Mapped[bool] = mapped_column(Boolean, nullable=False, index=True)
+    stage: Mapped[str] = mapped_column(String(32), nullable=False, default="extract")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quality: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    load_stats: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PricePrediction(Base):
+    """Audit trail of price predictions served by the API."""
+
+    __tablename__ = "price_predictions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[int | None] = mapped_column(
+        ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    input_features: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    predicted_price: Mapped[float] = mapped_column(Float, nullable=False)
+    model_version: Mapped[str] = mapped_column(String(64), nullable=False, default="unknown")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+
+class PricingSimulation(Base):
+    """Persisted dynamic-pricing simulation (scenario + applied constraints)."""
+
+    __tablename__ = "pricing_simulations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    scenario: Mapped[str] = mapped_column(String(32), nullable=False)
+    current_price: Mapped[float] = mapped_column(Float, nullable=False)
+    proposed_price: Mapped[float] = mapped_column(Float, nullable=False)
+    model_estimate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    constraints: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+    product: Mapped[Product] = relationship()

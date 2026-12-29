@@ -50,6 +50,15 @@ class Settings(BaseSettings):
     min_predicted_price: float = 0.01
     max_predicted_price: float = 100_000.0
 
+    # Dynamic pricing simulator (rule-based; see app/pricing_simulator.py)
+    pricing_min_price: float = 0.99
+    pricing_max_price: float = 100_000.0
+    pricing_max_change_pct: float = 50.0  # guardrail per simulation
+    pricing_min_margin_pct: float = 0.0  # never sell below cost by default
+
+    # Logging
+    log_level: str = "INFO"
+
     # Pagination
     default_page_size: int = 12
     max_page_size: int = 100

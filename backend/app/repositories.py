@@ -4,7 +4,14 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.errors import NotFoundError
-from app.models import Interaction, Product, User
+from app.models import (
+    Interaction,
+    PipelineRun,
+    PricePrediction,
+    PricingSimulation,
+    Product,
+    User,
+)
 
 
 class ProductRepository:
@@ -174,3 +181,91 @@ class AnalyticsRepository:
             .limit(limit)
         )
         return list(self._session.scalars(stmt).all())
+
+
+class PipelineRunRepository:
+    """Persisted ETL run history."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def record(self, **kwargs: object) -> PipelineRun:
+        run = PipelineRun(**kwargs)
+        self._session.add(run)
+        self._session.flush()
+        return run
+
+    def page(self, page: int, page_size: int) -> tuple[list[PipelineRun], int]:
+        total = int(self._session.scalar(select(func.count(PipelineRun.id))) or 0)
+        stmt = (
+            select(PipelineRun)
+            .order_by(PipelineRun.started_at.desc(), PipelineRun.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return list(self._session.scalars(stmt).all()), total
+
+    def stats(self) -> dict[str, int | str | None]:
+        total = int(self._session.scalar(select(func.count(PipelineRun.id))) or 0)
+        succeeded = int(
+            self._session.scalar(
+                select(func.count(PipelineRun.id)).where(PipelineRun.success.is_(True))
+            )
+            or 0
+        )
+        last = self._session.scalar(select(PipelineRun).order_by(PipelineRun.id.desc()).limit(1))
+        return {
+            "total_runs": total,
+            "successful_runs": succeeded,
+            "failed_runs": total - succeeded,
+            "last_run_status": ("success" if last.success else "failed") if last else None,
+            "last_run_finished_at": last.finished_at.isoformat() if last else None,
+        }
+
+
+class PricePredictionRepository:
+    """Audit trail of served price predictions."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def record(self, **kwargs: object) -> PricePrediction:
+        prediction = PricePrediction(**kwargs)
+        self._session.add(prediction)
+        self._session.flush()
+        return prediction
+
+    def count(self) -> int:
+        return int(self._session.scalar(select(func.count(PricePrediction.id))) or 0)
+
+
+class PricingSimulationRepository:
+    """Persisted pricing simulations."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def record(self, **kwargs: object) -> PricingSimulation:
+        simulation = PricingSimulation(**kwargs)
+        self._session.add(simulation)
+        self._session.flush()
+        return simulation
+
+    def get(self, simulation_id: int) -> PricingSimulation:
+        simulation = self._session.get(PricingSimulation, simulation_id)
+        if simulation is None:
+            raise NotFoundError(f"Simulation {simulation_id} not found")
+        return simulation
+
+    def page(self, page: int, page_size: int) -> tuple[list[PricingSimulation], int]:
+        total = int(self._session.scalar(select(func.count(PricingSimulation.id))) or 0)
+        stmt = (
+            select(PricingSimulation)
+            .order_by(PricingSimulation.created_at.desc(), PricingSimulation.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return list(self._session.scalars(stmt).all()), total
+
+    def count(self) -> int:
+        return int(self._session.scalar(select(func.count(PricingSimulation.id))) or 0)

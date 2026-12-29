@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,10 +11,13 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.models import PipelineRun
 from app.pipeline.extract import extract
 from app.pipeline.load import LoadStats, load
 from app.pipeline.transform import transform
 from app.pipeline.validate import validate
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -55,12 +59,19 @@ def run_pipeline(
     *,
     report_dir: str | Path | None = None,
     commit: bool = True,
+    record_run: bool = True,
 ) -> PipelineReport:
     """Execute the full ETL pipeline.
 
     The load stage is transactional: on any failure the session is rolled
     back so a partial run never leaves the database inconsistent. When
     ``commit`` is False the caller controls the transaction (used by tests).
+
+    Every execution is also persisted to ``pipeline_runs`` (monitoring
+    history) when ``record_run`` is True: on success the row joins the load
+    transaction atomically; on failure it is written in its own transaction
+    after the rollback, so the failure is still visible to the monitoring
+    API. With ``commit`` False the caller owns that transaction too.
     """
     report = PipelineReport(source=str(source), started_at=datetime.now(UTC).isoformat())
 
@@ -79,22 +90,51 @@ def run_pipeline(
         stats: LoadStats = load(session, ready)
         report.load_stats = stats.to_dict()
 
+        report.success = True
+        report.finished_at = datetime.now(UTC).isoformat()
+        if record_run:
+            session.add(_build_run_row(report))
         if commit:
             session.commit()
-        report.success = True
     except Exception as exc:
         session.rollback()
         report.success = False
         report.error = f"{type(exc).__name__}: {exc}"
         report.finished_at = datetime.now(UTC).isoformat()
+        if record_run:
+            _record_failure(session, report, commit=commit)
         if report_dir is not None:
             _write_report(report, report_dir)
         raise
 
-    report.finished_at = datetime.now(UTC).isoformat()
     if report_dir is not None:
         _write_report(report, report_dir)
     return report
+
+
+def _build_run_row(report: PipelineReport) -> PipelineRun:
+    """Map a report onto the ``pipeline_runs`` monitoring row."""
+    return PipelineRun(
+        source=report.source[:512],
+        started_at=datetime.fromisoformat(report.started_at),
+        finished_at=datetime.fromisoformat(report.finished_at),
+        success=report.success,
+        stage=report.stage,
+        error=report.error,
+        quality=report.quality,
+        load_stats=report.load_stats,
+    )
+
+
+def _record_failure(session: Session, report: PipelineReport, *, commit: bool) -> None:
+    """Persist a failed run after the rollback without masking the original error."""
+    try:
+        session.add(_build_run_row(report))
+        if commit:
+            session.commit()
+    except Exception:
+        logger.exception("could not persist pipeline run history for %s", report.source)
+        session.rollback()
 
 
 def _write_report(report: PipelineReport, report_dir: str | Path) -> None:

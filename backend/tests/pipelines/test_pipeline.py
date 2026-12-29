@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Product
+from app.models import PipelineRun, Product
 from app.pipeline.errors import ExtractError, LoadError, SchemaError
 from app.pipeline.extract import extract
 from app.pipeline.load import load
@@ -544,3 +544,47 @@ def test_pipeline_data_is_searchable_without_manual_refresh(
 
     recommendations = client.get("/api/recommendations?limit=5").json()
     assert recommendations["count"] == 2
+
+
+# -- run history (monitoring) ----------------------------------------------
+def test_pipeline_records_successful_run(session: Session, tmp_path: Path) -> None:
+    """A successful run must appear in the pipeline_runs monitoring table."""
+    source = write_csv(tmp_path / "products.csv", GOOD_ROWS)
+    run_pipeline(source, session, commit=True)
+
+    runs = list(session.scalars(select(PipelineRun)).all())
+    assert len(runs) == 1
+    run = runs[0]
+    assert run.success is True
+    assert run.stage == "load"
+    assert run.error is None
+    assert run.source == str(source)
+    assert run.quality["passed"] is True
+    assert run.load_stats["inserted"] == 2
+    assert run.started_at <= run.finished_at
+
+
+def test_pipeline_records_failed_run(session: Session, tmp_path: Path) -> None:
+    """A failed run must be visible to monitoring after the rollback."""
+    bad_rows = [{k: v for k, v in row.items() if k != "price"} for row in GOOD_ROWS]
+    bad = write_csv(tmp_path / "bad.csv", bad_rows)
+
+    with pytest.raises(SchemaError):
+        run_pipeline(bad, session, commit=True)
+
+    runs = list(session.scalars(select(PipelineRun)).all())
+    assert len(runs) == 1
+    run = runs[0]
+    assert run.success is False
+    assert run.stage == "validate"
+    assert "SchemaError" in (run.error or "")
+
+
+def test_pipeline_run_history_accumulates(session: Session, tmp_path: Path) -> None:
+    source = write_csv(tmp_path / "products.csv", GOOD_ROWS)
+    run_pipeline(source, session, commit=True)
+    run_pipeline(source, session, commit=True)
+
+    runs = list(session.scalars(select(PipelineRun)).all())
+    assert len(runs) == 2, "each execution appends one history row"
+    assert all(run.success for run in runs)

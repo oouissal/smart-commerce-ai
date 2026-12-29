@@ -202,3 +202,111 @@ class AnalyticsSummary(BaseModel):
     max_price: float
     category_breakdown: list[CategoryBreakdown]
     top_products: list[ProductRead]
+
+
+# ---------------------------------------------------------------------------
+# Pricing simulation
+# ---------------------------------------------------------------------------
+class PricingSimulateRequest(BaseModel):
+    """Request body for the rule-based dynamic pricing simulator."""
+
+    product_id: int = Field(gt=0)
+    scenario: str = Field(description="'hold', 'discount', 'markup' or 'custom'")
+    target_change_pct: float | None = Field(
+        default=None, gt=-100, le=100, description="Required for scenario='custom'"
+    )
+    cost_price: float | None = Field(default=None, gt=0, description="Enables the margin rule")
+    min_price: float | None = Field(default=None, gt=0)
+    max_price: float | None = Field(default=None, gt=0)
+    max_change_pct: float | None = Field(default=None, gt=0, le=100)
+    min_margin_pct: float | None = Field(default=None, ge=0)
+
+    @field_validator("scenario")
+    @classmethod
+    def _strip_scenario(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("must not be blank")
+        return value
+
+
+class AppliedRule(BaseModel):
+    """One constraint that altered the proposal (audit trail)."""
+
+    rule: str
+    before: float | None = None
+    after: float | None = None
+    limit_pct: float | None = None
+    floor: float | None = None
+    min_margin_pct: float | None = None
+    min_price: float | None = None
+    max_price: float | None = None
+
+
+class PricingSimulateResponse(BaseModel):
+    simulation_id: int
+    product_id: int
+    sku: str
+    scenario: str
+    target_change_pct: float
+    current_price: float
+    proposed_price: float
+    change_abs: float
+    change_pct: float
+    margin_pct: float | None
+    model_estimate: float | None = Field(
+        default=None,
+        description="Price-model estimate when the artifact is available, else null",
+    )
+    applied_rules: list[AppliedRule]
+    constraints: dict[str, float]
+    disclaimer: str
+
+
+class PricingSimulationRead(ORMModel):
+    id: int
+    product_id: int
+    scenario: str
+    current_price: float
+    proposed_price: float
+    model_estimate: float | None
+    constraints: dict
+    created_at: datetime
+
+
+class SimulationPage(Page[PricingSimulationRead]):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Monitoring
+# ---------------------------------------------------------------------------
+class PipelineRunRead(ORMModel):
+    id: int
+    source: str
+    started_at: datetime
+    finished_at: datetime
+    success: bool
+    stage: str
+    error: str | None
+    quality: dict
+    load_stats: dict
+
+
+class PipelineRunPage(Page[PipelineRunRead]):
+    pass
+
+
+class PipelineStats(BaseModel):
+    total_runs: int
+    successful_runs: int
+    failed_runs: int
+    last_run_status: str | None
+    last_run_finished_at: str | None
+
+
+class MonitoringSummary(BaseModel):
+    pipeline: PipelineStats
+    price_predictions_total: int
+    pricing_simulations_total: int
+    models: dict[str, str]
