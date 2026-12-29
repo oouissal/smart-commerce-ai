@@ -91,3 +91,16 @@ desktop.ini
 *.log
 tmp/
 .cache/
+
+# Local databases
+backend/*.db
+backend/*.sqlite
+backend/*.sqlite3
+
+# Generated test artifacts
+frontend/test-results/
+frontend/playwright-report/
+
+# Generated load-test reports
+tests/reports/locust_run_*.csv
+tests/reports/locust-load-test-*.json
