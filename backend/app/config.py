@@ -41,10 +41,26 @@ class Settings(BaseSettings):
     # ML artifacts
     artifacts_dir: Path = BASE_DIR / "artifacts"
     price_model_filename: str = "price_model.joblib"
-    price_model_metadata_filename: str = "price_model_metadata.json"
+    # Must match how ``save_model`` derives the sidecar path:
+    # ``Path("price_model.joblib").with_suffix(".metadata.json")``.
+    price_model_metadata_filename: str = "price_model.metadata.json"
 
     # Semantic search
     max_query_chars: int = 5000
+
+    # Authentication: when empty the API is open (local development default).
+    # When set, every /api route except health and docs requires the value in
+    # an ``X-API-Key`` header. Never commit a real key.
+    api_key: str = ""
+
+    # Rate limiting (per client IP, sliding window, in-process).
+    rate_limit_enabled: bool = True
+    rate_limit_per_minute: int = 600
+
+    # ML registry freshness: how long (seconds) the expensive DB fingerprint
+    # check may be skipped between requests. ``0`` disables the cache so every
+    # request re-checks (tests use this for determinism).
+    registry_fingerprint_ttl_seconds: float = 1.0
 
     # Business constraints for price prediction (documented + enforced)
     min_predicted_price: float = 0.01

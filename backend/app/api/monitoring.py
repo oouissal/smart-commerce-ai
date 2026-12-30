@@ -2,7 +2,9 @@
 
 from fastapi import APIRouter, Query
 
+from app.config import get_settings
 from app.deps import DBSession, Registry
+from app.errors import error_responses
 from app.repositories import (
     PipelineRunRepository,
     PricePredictionRepository,
@@ -10,9 +12,14 @@ from app.repositories import (
 )
 from app.schemas import MonitoringSummary, PipelineRunPage, PipelineRunRead
 
-router = APIRouter(prefix="/api/monitoring", tags=["monitoring"])
+router = APIRouter(
+    prefix="/monitoring",
+    tags=["monitoring"],
+    responses=error_responses(401, 422, 429, 500),
+)
 
-MAX_PAGE_SIZE = 100
+#: Upper bound for paginated monitoring listings (from SCA_MAX_PAGE_SIZE).
+MAX_PAGE_SIZE = get_settings().max_page_size
 
 
 @router.get("/pipeline-runs", response_model=PipelineRunPage)
@@ -24,13 +31,7 @@ def list_pipeline_runs(
     """Paginated ETL run history, newest first."""
     runs, total = PipelineRunRepository(session).page(page, page_size)
     items = [PipelineRunRead.model_validate(run) for run in runs]
-    return PipelineRunPage(
-        items=items,
-        total=total,
-        page=page,
-        page_size=page_size,
-        pages=(total + page_size - 1) // page_size if total else 0,
-    )
+    return PipelineRunPage.build(items, total=total, page=page, page_size=page_size)
 
 
 @router.get("/summary", response_model=MonitoringSummary)

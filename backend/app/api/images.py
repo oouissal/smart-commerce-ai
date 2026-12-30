@@ -5,11 +5,15 @@ from fastapi.responses import FileResponse
 
 from app.config import get_settings
 from app.deps import DBSession
-from app.errors import ValidationError
+from app.errors import ValidationError, error_responses
 from app.repositories import ProductRepository
 from app.security import safe_image_path
 
-router = APIRouter(prefix="/api/images", tags=["images"])
+router = APIRouter(
+    prefix="/images",
+    tags=["images"],
+    responses=error_responses(401, 422, 429, 500),
+)
 
 
 @router.get("/{product_id}")

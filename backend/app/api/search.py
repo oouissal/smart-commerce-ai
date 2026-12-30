@@ -4,14 +4,23 @@ from fastapi import APIRouter, File, Form, UploadFile, status
 
 from app.config import get_settings
 from app.deps import DBSession, FreshRegistry
-from app.errors import InvalidImageError, PayloadTooLargeError, UnsupportedMediaError
+from app.errors import (
+    InvalidImageError,
+    PayloadTooLargeError,
+    UnsupportedMediaError,
+    error_responses,
+)
 from app.ml.image_features import EMBEDDING_DIM, embed_image
 from app.ml.text_embeddings import TextEmbedder, build_documents, preprocess
 from app.repositories import ProductRepository
 from app.schemas import ProductRead, ScoredProduct, SearchResponse, SemanticSearchRequest
 from app.security import is_allowed_mime, validate_image_upload
 
-router = APIRouter(prefix="/api/search", tags=["search"])
+router = APIRouter(
+    prefix="/search",
+    tags=["search"],
+    responses=error_responses(401, 413, 415, 422, 429, 500),
+)
 
 
 def _scored(product: object, score: float) -> ScoredProduct:
@@ -22,21 +31,18 @@ def _scored(product: object, score: float) -> ScoredProduct:
 def semantic_search(
     payload: SemanticSearchRequest,
     session: DBSession,
-    registry: FreshRegistry,
 ) -> SearchResponse:
     """Rank products by TF-IDF cosine similarity to the query text.
 
     Behaviour contract:
     * relational filters (category/price) narrow the candidate set first;
+    * the *entire* filtered set is ranked (no pagination cap);
     * a query with no term overlap with the catalogue returns zero results;
     * ties break by ascending product id, so ranking is reproducible.
     """
-    settings = get_settings()
     repo = ProductRepository(session)
 
-    filtered, _total = repo.list_page(
-        page=1,
-        page_size=settings.max_page_size,
+    filtered = repo.list_matching(
         category=payload.category,
         min_price=payload.min_price,
         max_price=payload.max_price,
@@ -68,15 +74,20 @@ def semantic_search(
 
 
 @router.post("/visual", response_model=SearchResponse, status_code=status.HTTP_200_OK)
-async def visual_search(
+def visual_search(
     session: DBSession,
     registry: FreshRegistry,
     file: UploadFile = File(...),
     limit: int = Form(10, ge=1, le=100),
 ) -> SearchResponse:
-    """Find visually similar products for an uploaded image."""
+    """Find visually similar products for an uploaded image.
+
+    Deliberately a *sync* endpoint: image decoding and embedding are
+    CPU-bound, so FastAPI runs this in its threadpool instead of blocking
+    the event loop (which ``async def`` would do).
+    """
     settings = get_settings()
-    payload = await file.read()
+    payload = file.file.read()
 
     if len(payload) > settings.max_upload_bytes:
         raise PayloadTooLargeError(

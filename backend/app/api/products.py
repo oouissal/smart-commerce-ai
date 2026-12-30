@@ -1,14 +1,23 @@
 """Product management endpoints."""
 
 from fastapi import APIRouter, Path, Query, status
+from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
 from app.deps import DBSession, FreshRegistry
-from app.errors import AppError, NotFoundError, ValidationError
+from app.errors import (
+    AppError,
+    ValidationError,
+    error_responses,
+)
 from app.repositories import ProductRepository
 from app.schemas import Page, ProductCreate, ProductRead, ProductUpdate
 
-router = APIRouter(prefix="/api/products", tags=["products"])
+router = APIRouter(
+    prefix="/products",
+    tags=["products"],
+    responses=error_responses(401, 404, 409, 422, 429, 500),
+)
 
 #: SQLite INTEGER is a signed 64-bit value; larger path params would raise
 #: OverflowError (HTTP 500) inside the driver, so ids are bounded here.
@@ -38,7 +47,7 @@ def _page_params(page: int, page_size: int, sort: str) -> tuple[int, int, str]:
 def list_products(
     session: DBSession,
     page: int = Query(1, ge=1),
-    page_size: int = Query(get_settings().default_page_size, ge=1, le=100),
+    page_size: int = Query(get_settings().default_page_size, ge=1, le=get_settings().max_page_size),
     category: str | None = Query(None, max_length=100),
     brand: str | None = Query(None, max_length=100),
     min_price: float | None = Query(None, ge=0),
@@ -62,13 +71,11 @@ def list_products(
         search=search,
         sort=sort,
     )
-    pages = (total + page_size - 1) // page_size
-    return Page[ProductRead](
-        items=[ProductRead.model_validate(p) for p in items],
+    return Page[ProductRead].build(
+        [ProductRead.model_validate(p) for p in items],
         total=total,
         page=page,
         page_size=page_size,
-        pages=pages,
     )
 
 
@@ -86,8 +93,6 @@ def get_product(
     """Retrieve a single product by id."""
     product = ProductRepository(session).get(product_id)
     return ProductRead.model_validate(product)
-    product = ProductRepository(session).get(product_id)
-    return ProductRead.model_validate(product)
 
 
 @router.post("", response_model=ProductRead, status_code=status.HTTP_201_CREATED)
@@ -100,8 +105,13 @@ def create_product(
     repo = ProductRepository(session)
     if repo.get_by_sku(payload.sku) is not None:
         raise DuplicateSkuError(f"SKU '{payload.sku}' already exists")
-    product = repo.create(**payload.model_dump())
-    session.commit()
+    try:
+        product = repo.create(**payload.model_dump())
+    except IntegrityError as exc:
+        # Concurrent create with the same SKU: the unique index rejects the
+        # loser of the race; surface it as 409 instead of an unhandled 500.
+        session.rollback()
+        raise DuplicateSkuError(f"SKU '{payload.sku}' already exists") from exc
     registry.mark_dirty()
     return ProductRead.model_validate(product)
 
@@ -124,7 +134,6 @@ def update_product(
         if existing is not None and existing.id != product_id:
             raise DuplicateSkuError(f"SKU '{changes['sku']}' already exists")
     repo.update(product, changes)
-    session.commit()
     registry.mark_dirty()
     return ProductRead.model_validate(product)
 
@@ -139,11 +148,4 @@ def delete_product(
     repo = ProductRepository(session)
     product = repo.get(product_id)
     repo.delete(product)
-    session.commit()
     registry.mark_dirty()
-
-
-def ensure_exists(session: DBSession, product_id: int) -> None:
-    """Raise :class:`NotFoundError` unless the product exists."""
-    if not ProductRepository(session).exists(product_id):
-        raise NotFoundError(f"Product {product_id} not found")

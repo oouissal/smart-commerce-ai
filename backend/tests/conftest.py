@@ -82,6 +82,9 @@ def settings(tmp_path: Path, shared_artifacts: Path) -> Settings:
         artifacts_dir=shared_artifacts,
         images_dir=tmp_path / "images",
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
+        # Re-check the DB fingerprint on every request so tests observe data
+        # changes immediately (no 1s freshness window between assertions).
+        registry_fingerprint_ttl_seconds=0,
         _env_file=None,
     )
 

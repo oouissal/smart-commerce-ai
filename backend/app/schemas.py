@@ -1,7 +1,7 @@
 """Pydantic request/response schemas."""
 
 from datetime import datetime
-from typing import Generic, TypeVar
+from typing import Generic, Self, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -112,6 +112,17 @@ class Page(BaseModel, Generic[T]):
     page: int
     page_size: int
     pages: int
+
+    @classmethod
+    def build(cls, items: list[T], *, total: int, page: int, page_size: int) -> Self:
+        """Build the envelope with ``pages`` derived from total/page_size."""
+        return cls(
+            items=items,
+            total=total,
+            page=page,
+            page_size=page_size,
+            pages=(total + page_size - 1) // page_size if total else 0,
+        )
 
 
 class ProductPage(Page[ProductRead]):

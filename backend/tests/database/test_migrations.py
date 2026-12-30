@@ -72,8 +72,22 @@ def test_downgrade_to_base_removes_schema(migration_db: str) -> None:
 
 
 def test_migration_chain_is_linear() -> None:
-    """Exactly one head revision: no branched migration history."""
+    """Exactly one head, and the history is a single linear chain to base."""
     script = ScriptDirectory.from_config(_config("sqlite://"))
     heads = script.get_heads()
     assert len(heads) == 1
-    assert script.get_revision(heads[0]).down_revision is None, "must be the initial revision"
+
+    visited: list[str] = []
+    current = script.get_revision(heads[0])
+    while current is not None:
+        assert current.revision not in visited, "cycle in migration history"
+        visited.append(current.revision)
+        down = current.down_revision
+        parents = [down] if isinstance(down, str) else list(down or [])
+        assert len(parents) <= 1, "branched migration history"
+        current = script.get_revision(parents[0]) if parents else None
+
+    # The walk from head must have reached every revision (i.e. the chain
+    # terminates at the initial revision with no dangling parents).
+    all_revisions = list(script.walk_revisions("base", "heads"))
+    assert len(visited) == len(all_revisions)

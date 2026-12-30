@@ -155,10 +155,16 @@ def test_head_request_on_health(client: TestClient) -> None:
 def test_openapi_document_is_available(client: TestClient) -> None:
     response = client.get("/api/openapi.json")
     assert response.status_code == 200
-    paths = response.json()["paths"]
-    assert "/api/products" in paths
-    assert "/api/search/visual" in paths
-    assert "/api/price/predict" in paths
+    document = response.json()
+    paths = document["paths"]
+    # The canonical, documented API is versioned under /api/v1...
+    assert "/api/v1/products" in paths
+    assert "/api/v1/search/visual" in paths
+    assert "/api/v1/price/predict" in paths
+    # ...the legacy /api alias still serves traffic but stays undocumented.
+    assert "/api/products" not in paths
+    # Every router's error responses $ref this shared component.
+    assert "ErrorEnvelope" in document["components"]["schemas"]
 
 
 @pytest.mark.parametrize(

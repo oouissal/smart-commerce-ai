@@ -33,9 +33,9 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     category: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
-    brand: Mapped[str] = mapped_column(String(100), nullable=False, default="generic")
+    brand: Mapped[str] = mapped_column(String(100), nullable=False, default="generic", index=True)
     price: Mapped[float] = mapped_column(Float, nullable=False, index=True)
-    rating: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    rating: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, index=True)
     num_reviews: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     weight_kg: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     warranty_months: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -94,7 +94,9 @@ class PipelineRun(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     source: Mapped[str] = mapped_column(String(512), nullable=False)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     success: Mapped[bool] = mapped_column(Boolean, nullable=False, index=True)
     stage: Mapped[str] = mapped_column(String(32), nullable=False, default="extract")
@@ -140,3 +142,25 @@ class PricingSimulation(Base):
     )
 
     product: Mapped[Product] = relationship()
+
+
+class IdempotencyRecord(Base):
+    """Stored response of an idempotent POST, replayed on retries.
+
+    Unique per ``(key, endpoint)``: reusing a key with a different payload is
+    rejected as a conflict instead of silently returning someone else's
+    response.
+    """
+
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (UniqueConstraint("key", "endpoint", name="uq_idempotency_key_endpoint"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(128), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    response_status: Mapped[int] = mapped_column(Integer, nullable=False, default=200)
+    response_body: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )

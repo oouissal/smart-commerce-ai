@@ -266,7 +266,12 @@ def test_no_secrets_committed() -> None:
     assert tracked, "expected to scan the source tree"
     offenders: list[str] = []
     for path in tracked:
-        text = path.read_text(encoding="utf-8", errors="ignore")
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            # Transient artifacts (e.g. Playwright's test-results) may be
+            # removed while the tree is being walked.
+            continue
         for pattern in secret_patterns:
             if pattern.search(text):
                 offenders.append(f"{path}:{pattern.pattern}")

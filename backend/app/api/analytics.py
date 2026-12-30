@@ -3,10 +3,15 @@
 from fastapi import APIRouter, Query
 
 from app.deps import DBSession
-from app.repositories import AnalyticsRepository, ProductRepository
+from app.errors import error_responses
+from app.repositories import AnalyticsRepository
 from app.schemas import AnalyticsSummary, CategoryBreakdown, ProductRead
 
-router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+router = APIRouter(
+    prefix="/analytics",
+    tags=["analytics"],
+    responses=error_responses(401, 422, 429, 500),
+)
 
 
 @router.get("/summary", response_model=AnalyticsSummary)
@@ -22,8 +27,9 @@ def analytics_summary(
         CategoryBreakdown(category=cat, count=cnt, average_price=round(avg, 2))
         for cat, cnt, avg in analytics.category_breakdown()
     ]
-    top = ProductRepository(session).all()
-    top = sorted(top, key=lambda p: (-p.rating, -p.num_reviews, p.id))[:top_limit]
+    # SQL-side ranking: identical ordering to the documented contract
+    # (-rating, -num_reviews, id) without loading the whole table.
+    top = analytics.top_products(top_limit)
 
     return AnalyticsSummary(
         total_products=counts["products"],

@@ -88,9 +88,24 @@ def session_scope() -> Iterator[Session]:
 
 
 def get_db() -> Iterator[Session]:
-    """FastAPI dependency yielding a database session."""
+    """FastAPI dependency yielding a database session.
+
+    Request-wide transaction policy (the only place that commits):
+
+    * the transaction commits automatically once the handler completed and
+      its response serialised successfully;
+    * any exception thrown by the handler rolls the transaction back before
+      propagating, so a failed request can never leave partial writes.
+
+    Handlers must therefore not call ``session.commit()`` themselves.
+    """
     session = get_session_factory()()
     try:
         yield session
+    except Exception:
+        session.rollback()
+        raise
+    else:
+        session.commit()
     finally:
         session.close()

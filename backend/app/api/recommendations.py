@@ -3,12 +3,16 @@
 from fastapi import APIRouter, Path, Query
 
 from app.deps import DBSession, FreshRegistry
-from app.errors import NotFoundError, ValidationError
+from app.errors import ValidationError, error_responses
 from app.ml.recommender import STRATEGY_COLD_START
 from app.repositories import ProductRepository, UserRepository
 from app.schemas import ProductRead, RecommendationResponse, ScoredProduct
 
-router = APIRouter(prefix="/api/recommendations", tags=["recommendations"])
+router = APIRouter(
+    prefix="/recommendations",
+    tags=["recommendations"],
+    responses=error_responses(401, 404, 422, 429, 500),
+)
 
 #: Keep path ids inside the signed 64-bit range honoured by SQLite.
 MAX_SQLITE_INT = 2**63 - 1
@@ -72,9 +76,3 @@ def recommendations_for_user(
 ) -> RecommendationResponse:
     """Recommendations for a specific user (cold start when unknown)."""
     return _build(session, registry, user_id, limit)
-
-
-def ensure_user_exists(session: DBSession, user_id: int) -> None:
-    """Raise :class:`NotFoundError` unless the user exists."""
-    if UserRepository(session).get(user_id) is None:
-        raise NotFoundError(f"User {user_id} not found")

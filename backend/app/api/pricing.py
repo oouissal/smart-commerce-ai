@@ -7,10 +7,12 @@ no demand or transaction data (see ``app/pricing_simulator.py``).
 
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Header, Query
 
 from app.config import get_settings
 from app.deps import DBSession, Registry
+from app.errors import error_responses
+from app.idempotency import normalise_key, payload_hash, replay_or_none, store_or_replay
 from app.models import Product
 from app.pricing_simulator import PricingConstraints, simulate_price
 from app.repositories import (
@@ -28,7 +30,11 @@ from app.schemas import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/pricing", tags=["pricing"])
+router = APIRouter(
+    prefix="/pricing",
+    tags=["pricing"],
+    responses=error_responses(401, 404, 409, 422, 429, 500, 503),
+)
 
 DISCLAIMER = (
     "Rule-based simulation with explicit constraints. This is not a revenue "
@@ -36,7 +42,11 @@ DISCLAIMER = (
     "or conversion data."
 )
 
-MAX_PAGE_SIZE = 100
+#: Upper bound for paginated simulation listings (from SCA_MAX_PAGE_SIZE).
+MAX_PAGE_SIZE = get_settings().max_page_size
+
+#: Stable endpoint label for idempotency records (independent of mount path).
+ENDPOINT = "pricing.simulate"
 
 
 def _model_estimate(registry: Registry, product: Product) -> float | None:
@@ -65,9 +75,23 @@ def _model_estimate(registry: Registry, product: Product) -> float | None:
 
 @router.post("/simulate", response_model=PricingSimulateResponse)
 def simulate(
-    payload: PricingSimulateRequest, session: DBSession, registry: Registry
+    payload: PricingSimulateRequest,
+    session: DBSession,
+    registry: Registry,
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
 ) -> PricingSimulateResponse:
-    """Simulate a price change for a product under configurable constraints."""
+    """Simulate a price change for a product under configurable constraints.
+
+    With an ``Idempotency-Key`` header, retries replay the first stored
+    response instead of writing a second simulation record; reusing the key
+    with a different payload is HTTP 409.
+    """
+    key = normalise_key(idempotency_key)
+    digest = payload_hash(payload)
+    replayed = replay_or_none(session, key, ENDPOINT, digest)
+    if replayed is not None:
+        return PricingSimulateResponse.model_validate(replayed.response_body)
+
     settings = get_settings()
     product = ProductRepository(session).get(payload.product_id)
 
@@ -128,9 +152,9 @@ def simulate(
             "cost_price": payload.cost_price,
         },
     )
-    session.commit()
+    # Transaction is committed by the get_db dependency after the response.
 
-    return PricingSimulateResponse(
+    response = PricingSimulateResponse(
         simulation_id=simulation.id,
         product_id=product.id,
         sku=product.sku,
@@ -151,6 +175,8 @@ def simulate(
         },
         disclaimer=DISCLAIMER,
     )
+    raced = store_or_replay(session, key=key, endpoint=ENDPOINT, digest=digest, response=response)
+    return raced if raced is not None else response
 
 
 @router.get("/simulations", response_model=SimulationPage)
@@ -162,10 +188,4 @@ def list_simulations(
     """Persisted pricing simulations, newest first."""
     simulations, total = PricingSimulationRepository(session).page(page, page_size)
     items = [PricingSimulationRead.model_validate(simulation) for simulation in simulations]
-    return SimulationPage(
-        items=items,
-        total=total,
-        page=page,
-        page_size=page_size,
-        pages=(total + page_size - 1) // page_size if total else 0,
-    )
+    return SimulationPage.build(items, total=total, page=page, page_size=page_size)

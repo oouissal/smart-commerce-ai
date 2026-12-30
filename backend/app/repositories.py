@@ -101,6 +101,22 @@ class ProductRepository:
     def all(self) -> list[Product]:
         return list(self._session.scalars(select(Product).order_by(Product.id)).all())
 
+    def list_matching(
+        self,
+        *,
+        category: str | None = None,
+        min_price: float | None = None,
+        max_price: float | None = None,
+    ) -> list[Product]:
+        """All products matching the filters, without pagination.
+
+        Used by semantic search, which must rank the *entire* candidate set:
+        capping at ``max_page_size`` silently dropped matching products from
+        the ranking (R4). Deterministic order by id for reproducible ties.
+        """
+        stmt = self._filtered(category, min_price, max_price).order_by(Product.id)
+        return list(self._session.scalars(stmt).all())
+
     def categories(self) -> list[str]:
         rows = self._session.scalars(select(Product.category).distinct().order_by(Product.category))
         return list(rows.all())
