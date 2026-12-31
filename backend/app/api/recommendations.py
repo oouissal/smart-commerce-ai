@@ -7,15 +7,13 @@ from app.errors import ValidationError, error_responses
 from app.ml.recommender import STRATEGY_COLD_START
 from app.repositories import ProductRepository, UserRepository
 from app.schemas import ProductRead, RecommendationResponse, ScoredProduct
+from app.security import MAX_SQLITE_INT
 
 router = APIRouter(
     prefix="/recommendations",
     tags=["recommendations"],
     responses=error_responses(401, 404, 422, 429, 500),
 )
-
-#: Keep path ids inside the signed 64-bit range honoured by SQLite.
-MAX_SQLITE_INT = 2**63 - 1
 
 
 def _build(

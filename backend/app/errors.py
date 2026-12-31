@@ -193,6 +193,13 @@ def install_exception_handlers(app: FastAPI) -> None:
         Without this handler Starlette returns a plain-text 500, breaking the
         documented contract and hiding the correlation id. The traceback is
         logged with the request id so the failure stays diagnosable.
+
+        Most route failures never reach this handler: the request-logging
+        middleware (see :mod:`app.main`) converts them to the same envelope
+        *inside* the CORS layer, because ServerErrorMiddleware — where this
+        handler runs — sits outside every user middleware and would otherwise
+        strip CORS headers from 500 responses. This handler remains the
+        safety net for failures raised outside that middleware.
         """
         request_id = getattr(request.state, "request_id", None)
         logger.exception(

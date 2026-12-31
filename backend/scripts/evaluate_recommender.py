@@ -17,7 +17,7 @@ Metrics for K in {5, 10}:
 
 Usage:
     python scripts/evaluate_recommender.py [--users 200] [--items 100]
-        [--seed 11] [--out-dir ../tests/reports]
+        [--seed 11] [--out-dir ../artifacts/reports]
 
 Report: ``recommender_eval_v1_<date>.json``.
 """
@@ -121,7 +121,9 @@ def main() -> int:
     parser.add_argument("--items", type=int, default=100)
     parser.add_argument("--per-user", type=int, default=6)
     parser.add_argument("--seed", type=int, default=11)
-    parser.add_argument("--out-dir", type=Path, default=BACKEND_DIR.parent / "tests" / "reports")
+    parser.add_argument(
+        "--out-dir", type=Path, default=BACKEND_DIR.parent / "artifacts" / "reports"
+    )
     args = parser.parse_args()
 
     graph = build_interactions(args.users, args.items, args.per_user, args.seed)

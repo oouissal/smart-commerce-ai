@@ -12,16 +12,13 @@ from app.errors import (
 )
 from app.repositories import ProductRepository
 from app.schemas import Page, ProductCreate, ProductRead, ProductUpdate
+from app.security import MAX_SQLITE_INT
 
 router = APIRouter(
     prefix="/products",
     tags=["products"],
     responses=error_responses(401, 404, 409, 422, 429, 500),
 )
-
-#: SQLite INTEGER is a signed 64-bit value; larger path params would raise
-#: OverflowError (HTTP 500) inside the driver, so ids are bounded here.
-MAX_SQLITE_INT = 2**63 - 1
 
 
 class DuplicateSkuError(AppError):

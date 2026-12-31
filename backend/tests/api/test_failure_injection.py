@@ -7,6 +7,8 @@ correlation id so the logged traceback can be matched to the response.
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -52,6 +54,59 @@ def test_unhandled_exception_carries_request_id(app: object, failing_client: Tes
 
     assert response.status_code == 500
     assert response.headers.get("X-Request-ID")
+
+
+def test_unhandled_exception_keeps_cors_headers(app: object, failing_client: TestClient) -> None:
+    """500s must stay inside the CORS layer so browser clients can read them.
+
+    Starlette's ServerErrorMiddleware renders unhandled exceptions outside
+    every user middleware; the request-logging middleware therefore converts
+    exceptions to the envelope itself. Regression guard: a 500 previously
+    shipped without ``access-control-allow-origin``.
+    """
+    registry = app.state.ml  # type: ignore[attr-defined]
+    settings = app.state.settings  # type: ignore[attr-defined]
+    origin = settings.cors_origin_list[0]
+
+    def explode(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("kaboom")
+
+    registry.ensure_fresh = explode  # type: ignore[method-assign]
+    with failing_client:
+        response = failing_client.get("/api/v1/recommendations", headers={"Origin": origin})
+
+    assert response.status_code == 500
+    assert response.headers.get("access-control-allow-origin") == origin
+    # expose_headers must survive on error responses too.
+    assert "x-request-id" in response.headers.get("access-control-expose-headers", "").lower()
+
+
+def test_unhandled_exception_is_logged_with_context(
+    app: object, failing_client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One ERROR log line with correlation id, path and traceback per 500."""
+    registry = app.state.ml  # type: ignore[attr-defined]
+
+    def explode(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("kaboom")
+
+    registry.ensure_fresh = explode  # type: ignore[method-assign]
+    with caplog.at_level(logging.ERROR, logger="app.request"), failing_client:
+        response = failing_client.get("/api/v1/recommendations")
+
+    assert response.status_code == 500
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "app.request" and record.levelno >= logging.ERROR
+    ]
+    assert records, "500 must emit an app.request ERROR log line"
+    record = records[-1]
+    assert record.path == "/api/v1/recommendations"
+    assert record.status_code == 500
+    assert record.request_id
+    assert record.exc_info is not None
+    assert record.duration_ms >= 0
 
 
 def test_client_supplied_request_id_is_echoed_on_errors(client: TestClient) -> None:

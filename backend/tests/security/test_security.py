@@ -192,6 +192,17 @@ def test_image_endpoint_missing_product_returns_404(client: TestClient) -> None:
     assert client.get("/api/images/999999").status_code == 404
 
 
+def test_image_endpoint_oversized_id_returns_422_not_500(client: TestClient) -> None:
+    """Ids beyond SQLite's 64-bit range must fail validation, not the driver.
+
+    Regression guard: this endpoint previously lacked the Path bounds used
+    by /products/{id}, so an oversized id raised OverflowError -> HTTP 500.
+    """
+    response = client.get("/api/v1/images/9999999999999999999")
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
 def test_image_endpoint_without_image_returns_404(
     client: TestClient, factories: FactoryBundle
 ) -> None:

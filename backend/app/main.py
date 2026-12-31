@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.responses import Response
 
@@ -26,7 +27,7 @@ from app.api import (
 from app.auth import require_api_key
 from app.config import Settings, get_settings
 from app.db import create_tables, get_session_factory
-from app.errors import ERROR_ENVELOPE_SCHEMA, install_exception_handlers
+from app.errors import ERROR_ENVELOPE_SCHEMA, error_envelope, install_exception_handlers
 from app.logging_config import configure_logging
 from app.middleware import BodySizeLimitMiddleware, RateLimitMiddleware
 from app.ml.registry import MLRegistry
@@ -87,9 +88,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Starlette: last added runs outermost. Intended order (outermost first):
     #   CORS -> request logging -> rate limit -> declared-CL precheck ->
     #   streamed body limit -> routes.
-    # CORS is outermost so every response (429/413/500 included) carries CORS
-    # headers and preflights short-circuit before consuming rate budget;
-    # logging sits outside the limiters so rejected requests are still logged.
+    # CORS is outermost so every response produced *inside* the stack (429,
+    # 413, 4xx envelopes) carries CORS headers, and preflights short-circuit
+    # before consuming rate budget. Unhandled 500s are a special case:
+    # Starlette's ServerErrorMiddleware renders them *outside* every user
+    # middleware, so the request-logging middleware converts exceptions to
+    # the JSON envelope itself — keeping 500s inside the CORS layer (browser
+    # clients can read the body) and guaranteeing one log line per request.
+    # Logging sits outside the limiters so rejected requests are still
+    # logged.
     # Streamed/chunked bodies are counted by Starlette's built-in limiter;
     # the declared Content-Length precheck sits outside it so every endpoint
     # (even ones that never read the body) answers 413 with our envelope.
@@ -109,11 +116,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def request_logging(request: Request, call_next):  # type: ignore[no-untyped-def]
-        """Emit one structured log line per request and tag it with an id."""
+        """Emit one structured log line per request and tag it with an id.
+
+        Unexpected exceptions are converted to the JSON error envelope here —
+        inside the CORS layer — so 500 responses still carry CORS headers and
+        are logged with their duration and correlation id. The last-resort
+        handler in :mod:`app.errors` remains as a safety net for failures
+        raised outside this middleware.
+        """
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
         request.state.request_id = request_id
         started = time.perf_counter()
-        response: Response = await call_next(request)
+        try:
+            response: Response = await call_next(request)
+        except Exception:
+            duration_ms = round((time.perf_counter() - started) * 1000, 2)
+            logger.exception(
+                "%s %s -> 500",
+                request.method,
+                request.url.path,
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": 500,
+                    "duration_ms": duration_ms,
+                },
+            )
+            return JSONResponse(
+                status_code=500,
+                content=error_envelope("internal_error", "An unexpected internal error occurred"),
+                headers={"X-Request-ID": request_id},
+            )
         duration_ms = round((time.perf_counter() - started) * 1000, 2)
         response.headers["X-Request-ID"] = request_id
         logger.info(

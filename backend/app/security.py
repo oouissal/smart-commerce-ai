@@ -19,6 +19,11 @@ from app.errors import (
     ValidationError,
 )
 
+#: Inclusive bounds for path/query ids so oversized integers are rejected
+#: with 422 during validation instead of reaching the database driver and
+#: surfacing as an internal 500. Matches SQLite's signed 64-bit range.
+MAX_SQLITE_INT = 2**63 - 1
+
 ALLOWED_MIME_TYPES = {
     ".jpg": {"image/jpeg"},
     ".jpeg": {"image/jpeg"},

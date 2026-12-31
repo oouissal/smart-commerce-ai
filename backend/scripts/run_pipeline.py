@@ -19,7 +19,7 @@ from app.db import create_tables, session_scope
 from app.pipeline.run import run_pipeline
 
 DEFAULT_SOURCE = BACKEND_DIR.parent / "data" / "raw" / "products.csv"
-DEFAULT_REPORT_DIR = BACKEND_DIR.parent / "tests" / "reports"
+DEFAULT_REPORT_DIR = BACKEND_DIR.parent / "artifacts" / "reports"
 
 
 def main() -> int:

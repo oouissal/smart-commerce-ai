@@ -10,7 +10,7 @@ Test set & no-leakage protocol (documented):
   * Metrics are computed *only* on the test half: MAE, RMSE, R^2.
 
 Usage:
-    python scripts/evaluate_price_model.py [--seed 42] [--out-dir ../tests/reports]
+    python scripts/evaluate_price_model.py [--seed 42] [--out-dir ../artifacts/reports]
 
 Report: ``price_model_eval_v1_<date>.json``.
 """
@@ -46,7 +46,9 @@ SPLIT_RANDOM_STATE = 42
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--out-dir", type=Path, default=BACKEND_DIR.parent / "tests" / "reports")
+    parser.add_argument(
+        "--out-dir", type=Path, default=BACKEND_DIR.parent / "artifacts" / "reports"
+    )
     args = parser.parse_args()
 
     settings = get_settings()
