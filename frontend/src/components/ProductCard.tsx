@@ -27,6 +27,12 @@ export function ProductCard({ product, score }: ProductCardProps) {
       {score !== undefined && (
         <p className="product-score" data-testid="product-score">
           Match score: {score.toFixed(3)}
+          <span className="score-track" title={`similarity ${score.toFixed(4)}`}>
+            <span
+              className="score-fill"
+              style={{ width: `${Math.min(100, Math.max(0, score * 100)).toFixed(2)}%` }}
+            />
+          </span>
         </p>
       )}
     </article>

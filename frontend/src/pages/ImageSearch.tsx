@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ApiError, api } from "../api/client";
+import { EngineBadge } from "../components/EngineBadge";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { ImageUploader } from "../components/ImageUploader";
 import { LoadingSpinner } from "../components/LoadingSpinner";
@@ -43,9 +44,12 @@ export function ImageSearch() {
 
       {response && !loading && (
         <>
-          <p className="result-count" data-testid="visual-count">
-            {response.count} similar product{response.count === 1 ? "" : "s"}
-          </p>
+          <div className="result-meta">
+            <p className="result-count" data-testid="visual-count">
+              {response.count} similar product{response.count === 1 ? "" : "s"}
+            </p>
+            <EngineBadge engine={response.engine} />
+          </div>
           <ScoredResults results={response.results} />
         </>
       )}

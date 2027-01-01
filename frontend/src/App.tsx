@@ -1,6 +1,7 @@
-/** Application shell: navigation bar + route table. */
+/** Application shell: ambient background, glass header, route table. */
 
 import { NavLink, Route, Routes } from "react-router-dom";
+import { AnimatedBackground } from "./components/AnimatedBackground";
 import { Analytics } from "./pages/Analytics";
 import { Dashboard } from "./pages/Dashboard";
 import { ImageSearch } from "./pages/ImageSearch";
@@ -13,7 +14,8 @@ import { Search } from "./pages/Search";
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", end: true },
   { to: "/products", label: "Products", end: false },
-  { to: "/search", label: "Text search", end: false },
+  // end: true keeps "Text search" from also highlighting on /search/image
+  { to: "/search", label: "Text search", end: true },
   { to: "/search/image", label: "Visual search", end: false },
   { to: "/price", label: "Price estimate", end: false },
   { to: "/analytics", label: "Analytics", end: false },
@@ -22,8 +24,12 @@ const NAV_ITEMS = [
 export default function App() {
   return (
     <div className="app">
+      <AnimatedBackground />
       <header className="app-header">
-        <span className="brand">Smart Commerce AI</span>
+        <span className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          Smart Commerce AI
+        </span>
         <nav aria-label="Main navigation">
           {NAV_ITEMS.map((item) => (
             <NavLink
@@ -52,7 +58,8 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        Smart Commerce AI — demo storefront backed by FastAPI + deterministic ML.
+        <span>Smart Commerce AI — demo storefront backed by FastAPI + deterministic ML.</span>
+        <span className="footer-accent" aria-hidden="true" />
       </footer>
     </div>
   );

@@ -10,12 +10,14 @@ import type {
   AnalyticsSummary,
   ErrorEnvelope,
   HealthResponse,
+  MonitoringSummary,
   PriceRequest,
   PriceResponse,
   ProductPage,
   Product,
   RecommendationResponse,
   SearchResponse,
+  VisualBenchmarkStatus,
 } from "../types";
 
 export class ApiError extends Error {
@@ -107,4 +109,10 @@ export const api = {
 
   predictPrice: (payload: PriceRequest) =>
     request<PriceResponse>("/api/price/predict", jsonInit("POST", payload)),
+
+  /** Live status + verbatim report of the CIFAR-10 visual-search benchmark. */
+  benchmarkStatus: () => request<VisualBenchmarkStatus>("/api/benchmark/visual-search"),
+
+  /** Pipeline/model health used by the system-architecture panel. */
+  monitoring: () => request<MonitoringSummary>("/api/monitoring/summary"),
 };

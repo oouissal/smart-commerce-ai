@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ApiError, api } from "../api/client";
+import { EngineBadge } from "../components/EngineBadge";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { ScoredResults } from "../components/ScoredResults";
@@ -39,9 +40,12 @@ export function Search() {
 
       {response && !loading && (
         <>
-          <p className="result-count" data-testid="search-count">
-            {response.count} result{response.count === 1 ? "" : "s"} for “{response.query}”
-          </p>
+          <div className="result-meta">
+            <p className="result-count" data-testid="search-count">
+              {response.count} result{response.count === 1 ? "" : "s"} for “{response.query}”
+            </p>
+            <EngineBadge engine={response.engine} />
+          </div>
           <ScoredResults results={response.results} />
         </>
       )}
