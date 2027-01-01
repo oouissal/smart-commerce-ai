@@ -43,21 +43,24 @@ function flowNodes(): HTMLElement[] {
 }
 
 describe("ArchitecturePanel", () => {
-  it("renders the four-step retrieval flow", async () => {
+  it("renders the five-stage retrieval flow", async () => {
     stubFetch({ body: SUMMARY });
     renderWithRouter(<ArchitecturePanel />);
 
     await waitFor(() => expect(screen.getByTestId("arch-flow")).toBeInTheDocument());
 
     const nodes = flowNodes();
-    expect(nodes).toHaveLength(4);
-    expect(screen.getByText("Query / upload")).toBeInTheDocument();
+    expect(nodes).toHaveLength(5);
+    expect(screen.getByText("Image")).toBeInTheDocument();
     expect(screen.getByText("Encoder")).toBeInTheDocument();
-    expect(screen.getByText("Vector index")).toBeInTheDocument();
-    expect(screen.getByText("Ranked results")).toBeInTheDocument();
-    // The query and ranking steps describe structure, not a backend value.
+    expect(screen.getByText("Embeddings")).toBeInTheDocument();
+    expect(screen.getByText("FAISS / NumPy")).toBeInTheDocument();
+    expect(screen.getByText("Retrieval results")).toBeInTheDocument();
+    // The image, embedding and ranking steps describe structure, not a
+    // backend-disclosed value, so they never carry a backend tone.
     expect(nodes[0]).not.toHaveClass("tone-clip");
-    expect(nodes[3]).not.toHaveClass("tone-clip");
+    expect(nodes[2]).not.toHaveClass("tone-clip");
+    expect(nodes[4]).not.toHaveClass("tone-clip");
   });
 
   it("surfaces the live encoder and index backend from monitoring", async () => {
@@ -70,7 +73,7 @@ describe("ArchitecturePanel", () => {
     expect(screen.getByText("clip")).toBeInTheDocument();
     expect(screen.getByText("faiss")).toBeInTheDocument();
 
-    const [, encoder, index] = flowNodes();
+    const [, encoder, , index] = flowNodes();
     expect(encoder).toHaveClass("tone-clip");
     expect(index).toHaveClass("tone-clip");
   });
@@ -86,7 +89,7 @@ describe("ArchitecturePanel", () => {
 
     await waitFor(() => expect(screen.getByTestId("arch-flow")).toBeInTheDocument());
 
-    const [, encoder, index] = flowNodes();
+    const [, encoder, , index] = flowNodes();
     expect(encoder).toHaveClass("tone-hist");
     expect(index).toHaveClass("tone-hist");
   });
@@ -102,7 +105,7 @@ describe("ArchitecturePanel", () => {
 
     await waitFor(() => expect(screen.getByTestId("arch-flow")).toBeInTheDocument());
 
-    const [, encoder, index] = flowNodes();
+    const [, encoder, , index] = flowNodes();
     expect(encoder).not.toHaveClass("tone-clip");
     expect(encoder).not.toHaveClass("tone-hist");
     expect(index).not.toHaveClass("tone-clip");

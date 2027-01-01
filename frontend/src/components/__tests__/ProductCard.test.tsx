@@ -61,4 +61,18 @@ describe("ProductCard", () => {
     );
     expect(screen.getByTestId("product-score")).toHaveTextContent("0.875");
   });
+
+  it("bands the score for readability while keeping the exact figure", () => {
+    renderCard(0.875);
+    expect(screen.getByText("Match score: 0.875")).toBeInTheDocument();
+    expect(screen.getByText("Close")).toBeInTheDocument();
+    expect(screen.getByTitle("similarity 0.8750")).toBeInTheDocument();
+  });
+
+  it("labels a weak similarity differently from a strong one", () => {
+    renderCard(0.2);
+    expect(screen.getByText("Match score: 0.200")).toBeInTheDocument();
+    expect(screen.getByText("Weak")).toBeInTheDocument();
+    expect(screen.getByTitle("similarity 0.2000")).toBeInTheDocument();
+  });
 });

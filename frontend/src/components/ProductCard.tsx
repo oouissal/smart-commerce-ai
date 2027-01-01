@@ -9,6 +9,18 @@ interface ProductCardProps {
   score?: number;
 }
 
+/**
+ * Human-readable band for the cosine similarity the API returned.
+ * Pure presentation: it buckets the real score, it never invents one.
+ */
+function scoreBand(score: number): string {
+  if (score >= 0.9) return "Very close";
+  if (score >= 0.75) return "Close";
+  if (score >= 0.55) return "Related";
+  if (score >= 0.35) return "Loose";
+  return "Weak";
+}
+
 export function ProductCard({ product, score }: ProductCardProps) {
   return (
     <article className="product-card" data-testid="product-card">
@@ -26,7 +38,15 @@ export function ProductCard({ product, score }: ProductCardProps) {
       </p>
       {score !== undefined && (
         <p className="product-score" data-testid="product-score">
-          Match score: {score.toFixed(3)}
+          <span className="score-head">
+            <span>Match score: {score.toFixed(3)}</span>
+            <span
+              className="score-band"
+              title={`Cosine similarity ${score.toFixed(4)}, banded for readability`}
+            >
+              {scoreBand(score)}
+            </span>
+          </span>
           <span className="score-track" title={`similarity ${score.toFixed(4)}`}>
             <span
               className="score-fill"

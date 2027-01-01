@@ -89,7 +89,7 @@ export function ArchitecturePanel() {
 
       <Reveal>
         <div className="arch-flow" data-testid="arch-flow">
-          <FlowNode step="01" title="Query / upload" hint="text or image bytes" />
+          <FlowNode step="01" title="Image" hint="or text query" />
           <Arrow />
           <FlowNode
             step="02"
@@ -99,15 +99,17 @@ export function ArchitecturePanel() {
             hint="encoder not disclosed yet"
           />
           <Arrow />
+          <FlowNode step="03" title="Embeddings" hint="content-addressed cache" />
+          <Arrow />
           <FlowNode
-            step="03"
-            title="Vector index"
+            step="04"
+            title="FAISS / NumPy"
             value={models?.vector_index_backend}
             tone={backendTone(models?.vector_index_backend)}
             hint="index backend not disclosed yet"
           />
           <Arrow />
-          <FlowNode step="04" title="Ranked results" hint="cosine similarity ordering" />
+          <FlowNode step="05" title="Retrieval results" hint="cosine similarity ordering" />
         </div>
 
         <div className="arch-side">
