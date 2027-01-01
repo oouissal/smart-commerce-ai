@@ -5,12 +5,10 @@ from fastapi import APIRouter, File, Form, UploadFile, status
 from app.config import get_settings
 from app.deps import DBSession, FreshRegistry
 from app.errors import (
-    InvalidImageError,
     PayloadTooLargeError,
     UnsupportedMediaError,
     error_responses,
 )
-from app.ml.image_features import EMBEDDING_DIM, embed_image
 from app.ml.text_embeddings import TextEmbedder, build_documents, preprocess
 from app.repositories import ProductRepository
 from app.schemas import ProductRead, ScoredProduct, SearchResponse, SemanticSearchRequest
@@ -21,6 +19,10 @@ router = APIRouter(
     tags=["search"],
     responses=error_responses(401, 413, 415, 422, 429, 500),
 )
+
+#: Semantic engine reported in ``SearchResponse.engine``. Phase 2b adds the
+#: sentence-transformers backend alongside it.
+ENGINE_TFIDF = "tfidf"
 
 
 def _scored(product: object, score: float) -> ScoredProduct:
@@ -38,7 +40,8 @@ def semantic_search(
     * relational filters (category/price) narrow the candidate set first;
     * the *entire* filtered set is ranked (no pagination cap);
     * a query with no term overlap with the catalogue returns zero results;
-    * ties break by ascending product id, so ranking is reproducible.
+    * ties break by ascending product id, so ranking is reproducible;
+    * ``engine`` names the backend that produced the ranking.
     """
     repo = ProductRepository(session)
 
@@ -48,20 +51,20 @@ def semantic_search(
         max_price=payload.max_price,
     )
     if not filtered:
-        return SearchResponse(query=payload.query, results=[], count=0)
+        return SearchResponse(query=payload.query, results=[], count=0, engine=ENGINE_TFIDF)
 
     if not preprocess(payload.query):
-        return SearchResponse(query=payload.query, results=[], count=0)
+        return SearchResponse(query=payload.query, results=[], count=0, engine=ENGINE_TFIDF)
 
     # Rank only within the filtered candidate set so filters are respected.
     candidate_embedder = TextEmbedder(build_documents(filtered))
     if not candidate_embedder.fitted:
-        return SearchResponse(query=payload.query, results=[], count=0)
+        return SearchResponse(query=payload.query, results=[], count=0, engine=ENGINE_TFIDF)
 
     scores = candidate_embedder.similarity(payload.query)
     if scores.size == 0 or float(scores.max()) <= 0.0:
         # Documented behaviour: no term overlap -> no results, never noise.
-        return SearchResponse(query=payload.query, results=[], count=0)
+        return SearchResponse(query=payload.query, results=[], count=0, engine=ENGINE_TFIDF)
 
     order = sorted(
         range(len(filtered)),
@@ -70,7 +73,9 @@ def semantic_search(
     results = [_scored(filtered[i], float(scores[i])) for i in order if float(scores[i]) > 0.0][
         : payload.limit
     ]
-    return SearchResponse(query=payload.query, results=results, count=len(results))
+    return SearchResponse(
+        query=payload.query, results=results, count=len(results), engine=ENGINE_TFIDF
+    )
 
 
 @router.post("/visual", response_model=SearchResponse, status_code=status.HTTP_200_OK)
@@ -85,6 +90,10 @@ def visual_search(
     Deliberately a *sync* endpoint: image decoding and embedding are
     CPU-bound, so FastAPI runs this in its threadpool instead of blocking
     the event loop (which ``async def`` would do).
+
+    The query is embedded with the *same* encoder that built the registry
+    index (``histogram`` or ``clip``, reported in ``engine``), so query and
+    catalogue vectors are always dimension-compatible.
     """
     settings = get_settings()
     payload = file.file.read()
@@ -107,17 +116,19 @@ def visual_search(
             f"Content type '{file.content_type}' does not match extension '{suffix}'"
         )
 
-    query_vector = embed_image(payload)
-    if query_vector.shape != (EMBEDDING_DIM,):  # pragma: no cover - invariant
-        raise InvalidImageError("Embedding produced an unexpected shape")
+    query_vector = registry.encode_visual(payload)
 
     query_label = filename or "upload"
     if len(registry.visual_index) == 0:
-        return SearchResponse(query=query_label, results=[], count=0)
+        return SearchResponse(
+            query=query_label, results=[], count=0, engine=registry.visual_backend
+        )
 
     matches = registry.visual_index.search(query_vector, k=limit)
     if not matches:
-        return SearchResponse(query=query_label, results=[], count=0)
+        return SearchResponse(
+            query=query_label, results=[], count=0, engine=registry.visual_backend
+        )
 
     product_map = {p.id: p for p in ProductRepository(session).all()}
     results = [
@@ -125,4 +136,9 @@ def visual_search(
         for product_id, score in matches
         if product_id in product_map
     ]
-    return SearchResponse(query=query_label, results=results, count=len(results))
+    return SearchResponse(
+        query=query_label,
+        results=results,
+        count=len(results),
+        engine=registry.visual_backend,
+    )

@@ -22,17 +22,20 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
+import numpy as np
+from numpy.typing import NDArray
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.errors import ValidationError
-from app.ml.image_features import embed_image
+from app.ml.image_encoder import ImageEncoder, build_image_encoder
 from app.ml.price_model import PricePredictor
 from app.ml.recommender import Recommendation, Recommender
 from app.ml.text_embeddings import TextEmbedder, build_documents
-from app.ml.vector_index import VectorIndex
+from app.ml.vector_index import VectorIndex, VectorIndexLike, create_vector_index
 from app.models import Interaction, Product
 from app.security import safe_image_path
 
@@ -41,7 +44,11 @@ from app.security import safe_image_path
 class _Snapshot:
     """Immutable set of derived structures plus the fingerprint they match."""
 
-    visual_index: VectorIndex
+    visual_index: VectorIndexLike
+    #: Encoder that produced the index vectors (``histogram`` / ``clip``).
+    visual_backend: str
+    #: Index backend that serves the vectors (``numpy`` / ``faiss``).
+    index_backend: str
     text_embedder: TextEmbedder | None
     text_products: tuple[Product, ...]
     recommender: Recommender | None
@@ -51,6 +58,8 @@ class _Snapshot:
 def _empty_snapshot() -> _Snapshot:
     return _Snapshot(
         visual_index=VectorIndex(),
+        visual_backend="none",
+        index_backend="none",
         text_embedder=None,
         text_products=(),
         recommender=None,
@@ -68,6 +77,10 @@ class MLRegistry:
         self._fingerprint_checked_at: float | None = None
         self._snapshot: _Snapshot = _empty_snapshot()
         self._predictor: PricePredictor | None = None
+        #: Built on first use (or eagerly via :meth:`warmup_encoder`) and
+        #: then reused: loading CLIP weights once is expensive, and the
+        #: encoder's configuration never changes within a registry.
+        self._image_encoder: ImageEncoder | None = None
 
     # -- lifecycle ---------------------------------------------------------
     def mark_dirty(self) -> None:
@@ -120,10 +133,12 @@ class MLRegistry:
         products = list(session.scalars(select(Product).order_by(Product.id)).all())
         interactions = list(session.scalars(select(Interaction)).all())
 
-        # Visual index: only products that actually have an image file.
-        # Paths are resolved through safe_image_path so a malicious stored
-        # value (e.g. "../../etc/passwd") can never be read.
-        index = VectorIndex()
+        # Visual index: the configured encoder paired with the configured
+        # index backend (they are built together, so dimensions always
+        # match). Reused encoder outputs come from the content-addressed
+        # embedding cache, so only genuinely changed images are re-encoded.
+        encoder = self._get_encoder_locked()
+        index = create_vector_index(self.settings.vector_index_backend)
         for product in products:
             if not product.image_path:
                 continue
@@ -133,7 +148,7 @@ class MLRegistry:
                 continue
             if not image_path.is_file():
                 continue
-            index.add(product.id, embed_image(image_path))
+            index.add(product.id, encoder.encode(image_path))
 
         # Semantic index over the current catalogue.
         text_embedder = TextEmbedder(build_documents(products))
@@ -147,6 +162,8 @@ class MLRegistry:
         # new one, never a partially built combination.
         self._snapshot = _Snapshot(
             visual_index=index,
+            visual_backend=encoder.name,
+            index_backend=index.backend,
             text_embedder=text_embedder,
             text_products=tuple(products),
             recommender=recommender,
@@ -155,10 +172,46 @@ class MLRegistry:
         self._dirty = False
         self._fingerprint_checked_at = time.monotonic()
 
+    # -- image encoder ------------------------------------------------------
+    def _get_encoder_locked(self) -> ImageEncoder:
+        """Return the configured image encoder, building it on first use."""
+        if self._image_encoder is None:
+            self._image_encoder = build_image_encoder(self.settings)
+        return self._image_encoder
+
+    def warmup_encoder(self) -> str:
+        """Build the image encoder eagerly and return its name.
+
+        Called at app construction so a misconfigured explicit backend
+        (``SCA_IMAGE_BACKEND=clip`` without the optional dependencies)
+        fails at startup instead of on the first visual search.
+        ``auto`` and ``histogram`` never raise: they fall back.
+        """
+        with self._lock:
+            return self._get_encoder_locked().name
+
+    def encode_visual(self, source: bytes | str | Path) -> NDArray[np.float64]:
+        """Embed one image with the same encoder that built the index."""
+        with self._lock:
+            encoder = self._get_encoder_locked()
+        # Encode outside the lock: CLIP inference is read-only and holding
+        # the lock would serialise unrelated rebuilds behind a forward pass.
+        return encoder.encode(source)
+
     # -- accessors ---------------------------------------------------------
     @property
-    def visual_index(self) -> VectorIndex:
+    def visual_index(self) -> VectorIndexLike:
         return self._snapshot.visual_index
+
+    @property
+    def visual_backend(self) -> str:
+        """Encoder that produced the current visual index (or ``"none"``)."""
+        return self._snapshot.visual_backend
+
+    @property
+    def vector_index_backend(self) -> str:
+        """Index backend serving the current visual index (or ``"none"``)."""
+        return self._snapshot.index_backend
 
     @property
     def text_embedder(self) -> TextEmbedder | None:
@@ -206,7 +259,12 @@ class MLRegistry:
         return recommender.recommend(user_id, limit, exclude=exclude)
 
     def reset(self) -> None:
-        """Drop everything (used by tests)."""
+        """Drop all derived structures (used by tests).
+
+        The image encoder is deliberately *kept*: reloading CLIP weights
+        costs seconds and the encoder depends only on configuration, not on
+        data.
+        """
         with self._lock:
             self._dirty = True
             self._fingerprint_checked_at = None

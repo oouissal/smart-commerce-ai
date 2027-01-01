@@ -85,6 +85,12 @@ def settings(tmp_path: Path, shared_artifacts: Path) -> Settings:
         # Re-check the DB fingerprint on every request so tests observe data
         # changes immediately (no 1s freshness window between assertions).
         registry_fingerprint_ttl_seconds=0,
+        # Phase 2: keep the unit suite on the deterministic, dependency-free
+        # backends so it stays fast and offline even when the optional ML
+        # extras (torch/faiss) are installed. The CLIP and FAISS paths have
+        # dedicated tests plus the benchmark script.
+        image_backend="histogram",
+        vector_index_backend="numpy",
         _env_file=None,
     )
 

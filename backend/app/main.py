@@ -15,6 +15,7 @@ from starlette.responses import Response
 from app import __version__
 from app.api import (
     analytics,
+    benchmark,
     health,
     images,
     monitoring,
@@ -45,6 +46,7 @@ _API_ROUTERS = (
     images.router,
     monitoring.router,
     pricing.router,
+    benchmark.router,
 )
 
 
@@ -83,6 +85,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.ml = MLRegistry(settings)
+    # Build the image encoder eagerly: an explicitly configured but
+    # unavailable backend (SCA_IMAGE_BACKEND=clip without the optional
+    # dependencies) fails at startup instead of on the first visual search.
+    # "auto" and "histogram" never raise — they fall back with a log line.
+    app.state.ml.warmup_encoder()
 
     # -- middleware --------------------------------------------------------
     # Starlette: last added runs outermost. Intended order (outermost first):

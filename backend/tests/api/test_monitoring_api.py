@@ -20,7 +20,13 @@ def test_summary_on_empty_database(client: TestClient) -> None:
     }
     assert body["price_predictions_total"] == 0
     assert body["pricing_simulations_total"] == 0
-    assert set(body["models"]) == {"price_model", "visual_index_vectors", "semantic_index_products"}
+    assert set(body["models"]) == {
+        "price_model",
+        "visual_index_vectors",
+        "semantic_index_products",
+        "visual_encoder",
+        "vector_index_backend",
+    }
     assert body["models"]["price_model"] in ("available", "unavailable")
 
 

@@ -1,7 +1,7 @@
 """Pydantic request/response schemas."""
 
 from datetime import datetime
-from typing import Generic, Self, TypeVar
+from typing import Any, Generic, Literal, Self, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -156,6 +156,12 @@ class SearchResponse(BaseModel):
     query: str
     results: list[ScoredProduct]
     count: int
+    engine: str = Field(
+        description=(
+            "Backend that produced the ranking: 'tfidf' | 'sentence-transformers' "
+            "for semantic search; 'histogram' | 'clip' for visual search"
+        )
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -321,3 +327,28 @@ class MonitoringSummary(BaseModel):
     price_predictions_total: int
     pricing_simulations_total: int
     models: dict[str, str]
+
+
+# ---------------------------------------------------------------------------
+# Benchmark reporting (Phase 2a)
+# ---------------------------------------------------------------------------
+class VisualBenchmarkStatus(BaseModel):
+    """Status of the visual-search benchmark report on disk.
+
+    ``report`` is the verbatim JSON written by
+    ``scripts/benchmark_visual_search.py`` — this endpoint never computes,
+    estimates or fabricates benchmark numbers.
+    """
+
+    status: Literal["running", "completed", "failed", "unavailable"] = Field(
+        description=(
+            "'completed' when a report file exists; 'running'/'failed' while the "
+            "runner script markers are present; 'unavailable' when no report exists"
+        )
+    )
+    report: dict[str, Any] | None = None
+    detail: str | None = Field(
+        default=None, description="Human-readable marker text or failure reason"
+    )
+    report_file: str | None = Field(default=None, description="Report filename, if completed")
+    checked_at: str = Field(description="ISO-8601 timestamp of this status check")

@@ -45,6 +45,9 @@ def monitoring_summary(session: DBSession, registry: Registry) -> MonitoringSumm
         "price_model": "available" if registry.predictor_available else "unavailable",
         "visual_index_vectors": str(len(registry.visual_index)),
         "semantic_index_products": str(len(registry.text_products)),
+        # Which backends are actually serving (Phase 2 transparency).
+        "visual_encoder": registry.visual_backend,
+        "vector_index_backend": registry.vector_index_backend,
     }
     return MonitoringSummary(
         pipeline=pipeline,  # type: ignore[arg-type]

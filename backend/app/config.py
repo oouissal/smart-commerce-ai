@@ -5,6 +5,7 @@ All settings are prefixed with ``SCA_``. See ``.env.example`` for details.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -44,9 +45,26 @@ class Settings(BaseSettings):
     # Must match how ``save_model`` derives the sidecar path:
     # ``Path("price_model.joblib").with_suffix(".metadata.json")``.
     price_model_metadata_filename: str = "price_model.metadata.json"
+    # Directory holding benchmark report JSONs (see
+    # scripts/benchmark_visual_search.py). ``None`` resolves to
+    # ``<artifacts_dir>/reports``; tests point it at an isolated tmp dir.
+    benchmark_reports_dir: Path | None = None
 
     # Semantic search
     max_query_chars: int = 5000
+
+    # -- ML backends (Phase 2) --------------------------------------------
+    # "auto" selects the advanced backend when its optional dependencies
+    # (and, for CLIP, pretrained weights) are available and otherwise falls
+    # back to the deterministic implementation, logging the reason. Explicit
+    # values fail loudly when unavailable so a misconfiguration is never
+    # silently masked.
+    image_backend: Literal["auto", "histogram", "clip"] = "auto"
+    vector_index_backend: Literal["auto", "numpy", "faiss"] = "auto"
+    clip_model_name: str = "openai/clip-vit-base-patch32"
+    # CPU threads for torch inference; 0 keeps the library default. CUDA is
+    # never assumed: encoders run on CPU by design (see app.ml.image_encoder).
+    ml_torch_num_threads: int = 0
 
     # Authentication: when empty the API is open (local development default).
     # When set, every /api route except health and docs requires the value in
@@ -101,6 +119,23 @@ class Settings(BaseSettings):
     @property
     def price_model_metadata_path(self) -> Path:
         return self.artifacts_dir / self.price_model_metadata_filename
+
+    @property
+    def image_embedding_cache_dir(self) -> Path:
+        """Content-addressed cache of image embeddings (see app.ml.image_encoder).
+
+        Keyed by SHA-256 of the image bytes, so a rebuild of the visual index
+        re-encodes only images that actually changed. Lives under the
+        (git-ignored) artifacts directory.
+        """
+        return self.artifacts_dir / "image_embeddings"
+
+    @property
+    def benchmark_reports_path(self) -> Path:
+        """Directory where benchmark reports and status markers are read/written."""
+        if self.benchmark_reports_dir is not None:
+            return self.benchmark_reports_dir
+        return self.artifacts_dir / "reports"
 
 
 @lru_cache(maxsize=1)

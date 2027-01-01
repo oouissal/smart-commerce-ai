@@ -304,3 +304,26 @@ def test_visual_search_and_semantic_share_response_shape(
     assert semantic["count"] > 0, "fixture catalogue must contain a text match"
     assert set(visual.keys()) == set(semantic.keys())
     assert set(visual["results"][0].keys()) == set(semantic["results"][0].keys())
+
+
+def test_search_responses_report_the_serving_engine(
+    visual_catalogue: TestClient,
+) -> None:
+    """Both endpoints must disclose which backend produced the ranking.
+
+    The unit suite pins ``image_backend=histogram`` (see conftest), so the
+    visual engine is deterministic here; CLIP has its own tests.
+    """
+    payload = make_image_bytes("electronics", "acme", variant=0)
+    visual = upload(visual_catalogue, payload, "q.png", "image/png").json()
+    semantic = visual_catalogue.post("/api/search/semantic", json={"query": "product"}).json()
+    assert visual["engine"] == "histogram"
+    assert semantic["engine"] == "tfidf"
+
+
+def test_monitoring_summary_discloses_ml_backends(
+    visual_catalogue: TestClient,
+) -> None:
+    body = visual_catalogue.get("/api/monitoring/summary").json()
+    assert body["models"]["visual_encoder"] == "histogram"
+    assert body["models"]["vector_index_backend"] == "numpy"
