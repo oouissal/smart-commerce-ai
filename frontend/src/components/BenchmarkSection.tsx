@@ -198,9 +198,9 @@ function CompletedReport({
               <th scope="col">Encoder</th>
               <th scope="col">Dim</th>
               <th scope="col">Gallery</th>
-              <th scope="col">Per image</th>
+              <th scope="col">Gallery / image</th>
               <th scope="col">Queries</th>
-              <th scope="col">Per image</th>
+              <th scope="col">Query / image</th>
             </tr>
           </thead>
           <tbody>

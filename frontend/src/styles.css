@@ -2245,7 +2245,10 @@ h2 {
 
 .combo-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(272px, 1fr));
+  /* Exactly two columns so the four benchmark combos form a balanced 2×2.
+     auto-fit over a 1116px container fit three columns and orphaned the
+     fourth card onto a row of its own. Collapses to one column at 760px. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
 
@@ -2823,6 +2826,10 @@ h2 {
 
   .bench-message {
     flex-direction: column;
+  }
+
+  .combo-grid {
+    grid-template-columns: 1fr;
   }
 }
 
